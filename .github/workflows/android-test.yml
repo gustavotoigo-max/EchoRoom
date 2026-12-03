@@ -3,7 +3,8 @@
 name: Testar app no emulador
 
 on:
-  workflow_run:
+  # Só baixa o APK já publicado na Release (não roda código de PR): seguro aqui.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ['Gerar app Android']
     types: [completed]
   workflow_dispatch:
@@ -17,7 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Ativar KVM
         run: |
@@ -29,7 +32,7 @@ jobs:
         run: curl -sSL -o EchoRoom.apk "https://github.com/${{ github.repository }}/releases/download/android-latest/EchoRoom.apk"
 
       - name: Abrir no emulador
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64

@@ -10,3 +10,4 @@ __pycache__/
 .vite/
 .env
 .env.local
+*-debug.log
