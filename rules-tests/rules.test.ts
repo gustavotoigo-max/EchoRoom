@@ -86,6 +86,22 @@ describe('caminhos que não existem nas regras', () => {
   })
 })
 
+describe('users/{uid}/terms (aceite dos Termos de Uso)', () => {
+  const TS = { '.sv': 'timestamp' }
+  it('a conta e o convidado gravam o próprio aceite, com a data do servidor', async () => {
+    await assertSucceeds(as(ANA).ref(`users/${ANA}/terms`).set({ version: '2026-12-03', acceptedAt: TS }))
+    await assertSucceeds(as('anonGuest123').ref('users/anonGuest123/terms').set({ version: '2026-12-03', acceptedAt: TS }))
+    await assertSucceeds(as(ANA).ref(`users/${ANA}/terms/version`).get())
+  })
+  it('não aceita data inventada, campos a mais nem o aceite de outra pessoa', async () => {
+    await assertFails(as(ANA).ref(`users/${ANA}/terms`).set({ version: '2026-12-03', acceptedAt: 1 }))
+    await assertFails(as(ANA).ref(`users/${ANA}/terms`).set({ version: '2026-12-03' }))
+    await assertFails(as(ANA).ref(`users/${ANA}/terms`).set({ version: '2026-12-03', acceptedAt: TS, x: 1 }))
+    await assertFails(as(ANA).ref(`users/${ANA}/terms`).set({ version: 'x'.repeat(21), acceptedAt: TS }))
+    await assertFails(as(GOOGLE, 'Gui').ref(`users/${ANA}/terms`).set({ version: '2026-12-03', acceptedAt: TS }))
+  })
+})
+
 describe('admin/ (só o Worker, pela conta de serviço)', () => {
   it('nenhum cliente lê ou escreve dados de administração', async () => {
     await assertFails(as(ANA).ref('admin').get())

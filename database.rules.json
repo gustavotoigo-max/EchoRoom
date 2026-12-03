@@ -47,6 +47,18 @@
             }
           }
         },
+        "terms": {
+          ".validate": "newData.hasChildren(['version', 'acceptedAt'])",
+          "version": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20"
+          },
+          "acceptedAt": {
+            ".validate": "newData.val() == now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
         "$other": {
           ".validate": false
         }
