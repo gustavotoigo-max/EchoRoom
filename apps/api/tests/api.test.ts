@@ -4,6 +4,7 @@ import worker from '../src/index'
 import type { Env } from '../src/env'
 import { Db } from '../src/db'
 import { chatDeletes, youtubeMaintenance } from '../src/maintenance'
+import { LIMITES, zerarLimites } from '../src/ratelimit'
 
 // ---- chaves de teste ---------------------------------------------------------------
 const sa = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -1002,5 +1003,114 @@ describe('apoio (Pix): selo de apoiador e medidor', () => {
   it('meta zero desliga o medidor', async () => {
     await call('POST', '/admin/support/meter', { token: idToken(ADMIN), body: { goal: 0, raised: 0 } })
     expect(((await (await call('GET', '/support')).json()) as { meter: unknown }).meter).toBeNull()
+  })
+})
+
+// ---- ataques: o que um atacante tentaria contra o Worker --------------------------------------
+describe('ataques (testes de abuso)', () => {
+  const forged = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  /** Login com a assinatura de outra chave (forjado). */
+  function forgedToken(uid: string) {
+    const head = b64u(JSON.stringify({ alg: 'RS256', kid: 'k1', typ: 'JWT' }))
+    const now = Math.floor(Date.now() / 1000)
+    const body = b64u(JSON.stringify({ aud: SA.project_id, iss: `https://securetoken.google.com/${SA.project_id}`, sub: uid, iat: now, exp: now + 3600 }))
+    const sig = createSign('RSA-SHA256').update(`${head}.${body}`).sign(forged.privateKey)
+    return `${head}.${body}.${b64u(sig)}`
+  }
+  const KEY = 'b'.repeat(64)
+
+  beforeEach(() => {
+    tree = {}
+    zerarLimites()
+    setAt(['admin', 'users', 'discord_vitima1'], { name: 'Vítima', logins: 1 })
+  })
+
+  it('admin com login forjado, vencido, de outro projeto ou sem ser admin é recusado', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    expect((await call('GET', '/admin/overview', { token: forgedToken(ADMIN) })).status).toBe(401)
+    expect((await call('GET', '/admin/overview', { token: idToken(ADMIN, { exp: now - 3600 }) })).status).toBe(401)
+    expect((await call('GET', '/admin/overview', { token: idToken(ADMIN, { aud: 'outro-projeto' }) })).status).toBe(401)
+    expect((await call('GET', '/admin/overview', { token: idToken('discord_333333333333333333') })).status).toBe(403)
+    expect((await call('GET', '/admin/overview')).status).toBe(401)
+  })
+
+  it('admin de um site estranho (outra origem) é recusado mesmo com login de admin', async () => {
+    const res = await call('GET', '/admin/overview', { token: idToken(ADMIN), origin: 'https://site-malicioso.example' })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('Access-Control-Allow-Origin')).not.toBe('https://site-malicioso.example')
+  })
+
+  it('o claim "adm" dentro do token não faz ninguém virar admin', async () => {
+    const res = await call('GET', '/admin/overview', { token: idToken('discord_333333333333333333', { extra: { adm: true } }) })
+    expect(res.status).toBe(403)
+  })
+
+  it.each([
+    ['POST', '/admin/users/..%2Fadmin/suspend'],
+    ['POST', '/admin/users/discord_vitima1%2F..%2F..%2Fconfig/delete'],
+    ['GET', '/admin/users/a.b.c'],
+    ['POST', '/admin/rooms/..%2F../close'],
+  ])('injeção de caminho nas rotas de admin não chega no banco (%s %s)', async (method, path) => {
+    const before = JSON.stringify(tree)
+    const res = await call(method, path, { token: idToken(ADMIN), body: method === 'GET' ? undefined : { reason: 'x' } })
+    expect([400, 404]).toContain(res.status)
+    expect(JSON.stringify(tree)).toBe(before)
+  })
+
+  it.each(['../admin', 'b'.repeat(63), 'B'.repeat(64), `${'b'.repeat(60)}/../`])('injeção de caminho no roomKey de /ref/* é barrada (%s)', async (roomKey) => {
+    const user = idToken('discord_444444444444444444')
+    for (const path of ['/ref/link', '/ref/arrival']) {
+      const res = await call('POST', path, { token: user, body: { roomId: 'ABX72', roomKey } })
+      expect(res.status).toBe(400)
+    }
+  })
+
+  it('uid malicioso no corpo das rotas de admin é recusado', async () => {
+    for (const uid of ['../config', 'discord_1/../../x', '', 'a'.repeat(200)]) {
+      const res = await call('POST', '/admin/support/supporter', { token: idToken(ADMIN), body: { uid, on: true } })
+      expect(res.status).toBe(400)
+    }
+  })
+
+  it('rotas que exigem login recusam login forjado', async () => {
+    for (const [method, path, body] of [
+      ['POST', '/handoff', {}],
+      ['GET', '/account', undefined],
+      ['POST', '/support/public', { on: true }],
+      ['POST', '/ref/link', { roomId: 'ABX72', roomKey: KEY }],
+    ] as const) {
+      const res = await call(method, path, { token: forgedToken('discord_444444444444444444'), body })
+      expect(res.status, `${method} ${path}`).toBe(401)
+    }
+  })
+
+  it('JSON quebrado não derruba o Worker', async () => {
+    const res = await worker.fetch(
+      new Request('https://api.test/admin/users/discord_vitima1/suspend', {
+        method: 'POST',
+        headers: { Origin: ORIGIN, 'Content-Type': 'application/json', Authorization: `Bearer ${idToken(ADMIN)}` },
+        body: '{"reason": [1,2,',
+      }),
+      env,
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('força bruta: o mesmo IP martelando o login leva 429', async () => {
+    const statuses: number[] = []
+    for (let i = 0; i < LIMITES.login + 5; i++) {
+      const res = await worker.fetch(
+        new Request('https://api.test/handoff', { method: 'POST', headers: { Origin: ORIGIN, 'CF-Connecting-IP': '203.0.113.9', 'Content-Type': 'application/json' }, body: '{}' }),
+        env,
+      )
+      statuses.push(res.status)
+    }
+    expect(statuses.filter((s) => s === 429).length).toBe(5)
+    // outro IP continua passando
+    const other = await worker.fetch(
+      new Request('https://api.test/handoff', { method: 'POST', headers: { Origin: ORIGIN, 'CF-Connecting-IP': '203.0.113.10', 'Content-Type': 'application/json' }, body: '{}' }),
+      env,
+    )
+    expect(other.status).not.toBe(429)
   })
 })

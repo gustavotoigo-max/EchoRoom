@@ -1,0 +1,2 @@
+# Achados do Gitleaks conferidos e aceitos (não são segredos): chave Pix pública.
+58f9d2ef4dc21410ec928b62f22b30ecc8cb5701:packages/shared/src/index.ts:generic-api-key:214

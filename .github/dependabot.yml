@@ -1,0 +1,23 @@
+# Dependabot: PRs quando sai versão nova (ou correção de segurança) das dependências.
+# Os testes rodam em cada PR; o merge continua sendo manual.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: America/Sao_Paulo }
+    open-pull-requests-limit: 5
+    groups:
+      dev:
+        dependency-type: development
+  - package-ecosystem: npm
+    directory: /rules-tests
+    schedule: { interval: monthly }
+    groups:
+      tudo:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: America/Sao_Paulo }
+    groups:
+      actions:
+        patterns: ["*"]

@@ -1,0 +1,11 @@
+# Gitleaks: regras padrão + arquivos .env/.dev.vars com valor preenchido.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "arquivo-env-com-valor"
+description = "Arquivo .env ou .dev.vars com valor preenchido no repositório"
+path = '''(^|/)(\.env|\.dev\.vars)(\.[A-Za-z0-9_-]+)?$'''
+regex = '''(?m)^\s*[A-Za-z0-9_]+\s*=\s*['"]?[^\s'"#]{8,}'''
+  [[rules.allowlists]]
+  paths = ['''\.example$''']

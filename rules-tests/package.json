@@ -1,0 +1,15 @@
+{
+  "name": "echoroom-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Testes de ataque contra as regras do Firebase Realtime Database, no emulador local (nunca no banco real).",
+  "scripts": {
+    "test": "firebase emulators:exec --config ../firebase.json --only database --project demo-echoroom \"vitest run\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.2",
+    "firebase": "12.19.0",
+    "firebase-tools": "14.27.0",
+    "vitest": "3.2.7"
+  }
+}

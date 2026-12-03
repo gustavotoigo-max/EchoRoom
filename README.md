@@ -148,3 +148,9 @@ database.rules.json  regras do Realtime Database (copiar no console do Firebase)
 ```
 
 A versão anterior com backend FastAPI está no histórico do Git (commit `d2b75c4`).
+
+## Segurança
+
+- **Testes de ataque contra as regras do Firebase** (`rules-tests/`): rodam no emulador local (projeto `demo-echoroom`, nada vai para o banco real). Para rodar: `cd rules-tests && npm ci && npm test` (precisa de Java 11+).
+- **Testes de abuso do Worker** ficam em `apps/api/tests/api.test.ts` (bloco "ataques"). O Worker limita pedidos por IP (`apps/api/src/ratelimit.ts`), sem custo.
+- **Workflow Segurança** (`.github/workflows/seguranca.yml`): Gitleaks, Semgrep, CodeQL, npm audit, zizmor, actionlint e os testes das regras em todo PR; toda segunda abre/atualiza/fecha issues com o rótulo `seguranca` e reescreve o "Painel de segurança". Detalhes no `docs/sistema/seguranca.md` do repo Spectra.

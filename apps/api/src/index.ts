@@ -2,6 +2,7 @@ import { Db } from './db'
 import { adminUids, allowedOrigins, readServiceAccount, type Env } from './env'
 import { verifyIdToken } from './google'
 import { corsHeaders, HttpError, json } from './http'
+import { limitar } from './ratelimit'
 import { adminRoute } from './routes/admin'
 import { accountInfo, emailAppCallback, emailLogin, linkEmail, unlink } from './routes/email'
 import { sendFeedback } from './routes/feedback'
@@ -46,6 +47,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
     const path = new URL(request.url).pathname.replace(/\/+$/, '') || '/'
     try {
+      limitar(request, path)
       let res: Response
       if (request.method === 'GET' && path === '/') res = diagnostics(env)
       else if (request.method === 'POST' && (path === '/discord' || path === '/auth/discord')) res = await login(request, env)
