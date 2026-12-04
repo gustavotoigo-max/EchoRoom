@@ -272,7 +272,14 @@ describe('admin', () => {
         ['a'.repeat(64)]: {
           meta: { roomId: 'ABCDE', name: 'Sexta', ownerUid: ADMIN, ownerName: 'Gustavo', createdAt: Date.now() },
           members: { [ADMIN]: { name: 'Gustavo' }, discord_222222222222222222: { name: 'Ana' } },
-          participants: { [ADMIN]: { conns: { c1: true } }, guestAAAAAAAAAAAAAAAAAAAAAAAAAA: { conns: { c2: true } } },
+          participants: {
+            [ADMIN]: { conns: { c1: true }, beat: Date.now() },
+            guestAAAAAAAAAAAAAAAAAAAAAAAAAA: { conns: { c2: true }, beat: Date.now() - 60_000 },
+            // Aba esquecida / conexão que não fechou: sem sinal há 10 min, não conta como online.
+            discord_333333333333333333: { conns: { c3: true }, beat: Date.now() - 10 * 60_000 },
+            // Sem beat nenhum (registro velho): também não conta.
+            discord_444444444444444444: { conns: { c4: true } },
+          },
           state: { queue: { 0: { title: 'segredo' } } },
         },
       },
@@ -356,7 +363,7 @@ describe('admin', () => {
   it('muitas salas cabem no limite de 50 subrequisições do Worker grátis', async () => {
     for (let i = 0; i < 40; i++) {
       const key = i.toString(16).padStart(64, 'b')
-      setAt(['rooms', key], { meta: { roomId: `R${i}`, createdAt: i }, members: { x: true }, participants: { y: { conns: { c: true } } } })
+      setAt(['rooms', key], { meta: { roomId: `R${i}`, createdAt: i }, members: { x: true }, participants: { y: { conns: { c: true }, beat: Date.now() } } })
     }
     setAt(['activity', '2020-01-01'], { velho: true })
     const t = idToken(ADMIN)
