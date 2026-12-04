@@ -33,7 +33,7 @@ export async function activityByDay(db: Db, days: string[]): Promise<Map<string,
 export interface RoomRecord {
   meta?: { roomId?: string; name?: string; ownerUid?: string; ownerName?: string; createdAt?: number }
   members?: Record<string, unknown>
-  participants?: Record<string, { conns?: Record<string, boolean> } | null>
+  participants?: Record<string, { conns?: Record<string, boolean>; beat?: number } | null>
   settings?: { allowGuests?: boolean }
 }
 
@@ -49,13 +49,21 @@ export async function allRooms(db: Db): Promise<Record<string, RoomRecord>> {
   return out
 }
 
+/**
+ * Sem sinal de vida (beat) há mais que isto, a pessoa não conta como online: aba esquecida,
+ * celular bloqueado ou conexão que não fechou. Mesma regra da lista da sala (PresenceConfig.staleMs no site).
+ */
+export const STALE_MS = 3 * 60_000
+
 /** Salas com alguém conectado agora e quantas pessoas (e convidados) estão online. */
-export function onlineNow(rooms: Record<string, RoomRecord>): { roomsActive: number; peopleOnline: number; guestsOnline: number; perRoom: Map<string, number> } {
+export function onlineNow(rooms: Record<string, RoomRecord>, nowMs = Date.now()): { roomsActive: number; peopleOnline: number; guestsOnline: number; perRoom: Map<string, number> } {
   const perRoom = new Map<string, number>()
   let people = 0
   let guests = 0
   for (const [k, r] of Object.entries(rooms)) {
-    const online = Object.entries(r.participants ?? {}).filter(([, p]) => p?.conns && Object.keys(p.conns).length > 0)
+    const online = Object.entries(r.participants ?? {}).filter(
+      ([, p]) => p?.conns && Object.keys(p.conns).length > 0 && typeof p.beat === 'number' && nowMs - p.beat < STALE_MS,
+    )
     perRoom.set(k, online.length)
     people += online.length
     guests += online.filter(([uid]) => !isAccount(uid)).length
